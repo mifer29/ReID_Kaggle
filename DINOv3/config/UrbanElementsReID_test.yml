@@ -1,0 +1,50 @@
+# Inference / submission for variant A (winner-style):
+#   python update.py --config_file config/UrbanElementsReID_test.yml --track results/dinov3_A/track
+# The MODEL section must match the one used for training (it defines the architecture).
+MODEL:
+  NAME: 'dinov3_reid'
+  TRANSFORMER_TYPE: 'vit_large_patch16_dinov3.lvd1689m'
+  DEVICE_ID: ('0')
+  LAYER_FUSION: True
+  FEAT_POOL: 'mean'
+  FUSION_NORM: True
+  NECK: 'bnneck'
+
+INPUT:
+  SIZE_TEST: [256, 256]
+  PIXEL_MEAN: [0.485, 0.456, 0.406]
+  PIXEL_STD: [0.229, 0.224, 0.225]
+
+DATASETS:
+  TEST: ('UrbanElementsReID_test',)
+  ROOT_DIR: '/home/alumnos/e561742/Downloads/Urban2026'
+  URBAM_ROOT_DIR: '/home/alumnos/e561742/Downloads/UrbAM-ReID'
+
+DATALOADER:
+  NUM_WORKERS: 8
+
+TEST:
+  WEIGHT: 'models/dinov3_A/dinov3_reid_40.pth'
+  IMS_PER_BATCH: 128
+  NECK_FEAT: 'after'
+  SCALES: [224, 256, 320]        # multi-scale TTA ([256] = single scale)
+  FLIP_TTA: True                 # variant A: average original + flipped features
+  FLIP_QUERY: False
+  CLASS_FILTER: True
+  CLASS_MERGE: ()                # try ('Container+RubbishBins',): some train ids mix these two labels
+  CAM_NORM: False
+  RERANK: 'cajaccard'            # 'none' | 'kreciprocal' | 'cajaccard'
+  KR:
+    K1: 20
+    K2: 6
+    LAMBDA: 0.3
+  CAJ:
+    K1_INTRA: 3
+    K1_INTER: 30
+    K2: 5
+    LAMBDA: 0.1
+  HUB_WEIGHT: 0.0                # hub-gallery suppression, try 0.01
+  TOPK: 100
+
+LOG_ROOT: 'models/'
+LOG_NAME: 'dinov3_A'

@@ -1,0 +1,5 @@
+models/
+results/
+tb_log/
+*.pth
+*.npy
