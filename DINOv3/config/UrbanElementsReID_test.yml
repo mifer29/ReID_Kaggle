@@ -17,8 +17,8 @@ INPUT:
 
 DATASETS:
   TEST: ('UrbanElementsReID_test',)
-  ROOT_DIR: '/home/alumnos/e561742/Downloads/Urban2026'
-  URBAM_ROOT_DIR: '/home/alumnos/e561742/Downloads/UrbAM-ReID'
+  ROOT_DIR: '/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/Urban2026'
+  URBAM_ROOT_DIR: '/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/UrbAM-ReID'
 
 DATALOADER:
   NUM_WORKERS: 8

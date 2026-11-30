@@ -4,7 +4,7 @@ MODEL:
   #PRETRAIN_PATH: "../../.cache/torch/hub/checkpoints" # root of pretrain path
   
   #M
-  PRETRAIN_PATH: "/home/alumnos/e561742/Downloads/" # 
+  PRETRAIN_PATH: "/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/" # 
   
   IF_LABELSMOOTH: 'on'
   IF_WITH_CENTER: 'no'
@@ -29,7 +29,7 @@ DATASETS:
   TRAIN: ('UrbanElementsReID',)
   TEST: ('UrbanElementsReID',)
   #ROOT_DIR: ('../../data') # root of datasets
-  ROOT_DIR: '/home/alumnos/e561742/Downloads/Urban2026'
+  ROOT_DIR: '/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/Urban2026'
 
 DATALOADER:
   SAMPLER: 'softmax_triplet'
@@ -55,7 +55,7 @@ TEST:
   EVAL: True
   IMS_PER_BATCH: 128
   RE_RANKING: False
-  WEIGHT: '/home/alumnos/e561742/Downloads/ReID_Kaggle'
+  WEIGHT: '/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/ReID_Kaggle'
   NECK_FEAT: 'before'
   FEAT_NORM: True
 

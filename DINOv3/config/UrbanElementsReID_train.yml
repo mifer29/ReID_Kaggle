@@ -37,8 +37,8 @@ INPUT:
 DATASETS:
   TRAIN: ('UrbanElementsReID', 'UrbAM_ReID')
   TEST: ('UrbanElementsReID_test',)
-  ROOT_DIR: '/home/alumnos/e561742/Downloads/Urban2026'
-  URBAM_ROOT_DIR: '/home/alumnos/e561742/Downloads/UrbAM-ReID'   # <- check this path
+  ROOT_DIR: '/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/Urban2026'
+  URBAM_ROOT_DIR: '/media/DiscoLocal/MUDLAVSP/Miguel/Imagen/UrbAM-ReID'
   URBAM_SPLITS: ('train', 'query', 'test')
   FLIP_AS_NEW_ID: False
   VAL_HOLDOUT: 0.0               # e.g. 0.1 for a development run with local validation
