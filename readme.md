@@ -10,3 +10,17 @@ python update.py --config_file "config/UrbanElementsReID_test.yml" --track "path
 If you want to calculate the performance of your model locally (without uploading to Kaggle) in the UAM dataset external data, use the evaluation script. This script compares your generated track_submission.csv against the ground truth (query.csv and test.csv) to calculate Mean Average Precision (mAP) and Cumulative Match Characteristic (CMC) curves.
 
 python evaluate_csv.py --path "path/to/dataset/csv_folder/" --track "path/to/track_submission.csv"
+
+
+
+
+https://github.com/liyuke65535/Part-Aware-Transformer
+https://github.com/vpulab/Urban-Elements-ReID---baseline/tree/main
+
+
+Guide for the kaggle competition:
+- git clone https://github.com/mifer29/ReID_Kaggle.git
+- conda create -n pat python==3.10
+- conda activate pat
+- bash enviroments.sh
+- weights: ViT-B
