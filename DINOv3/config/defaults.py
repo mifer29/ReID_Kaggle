@@ -190,6 +190,24 @@ _C.TEST.CAJ.K2_INTER = 3
 # Hub-gallery suppression: D' = D + HUB_WEIGHT * zscore(top-HUB_TOPK counts). 0 = off (try 0.01)
 _C.TEST.HUB_WEIGHT = 0.0
 _C.TEST.HUB_TOPK = 100
+# Signal facing penalty (front/back of traffic signals, from facing_probe.py). '' = off.
+# For signal pairs, D += FACING_BB * p_back(q) * p_back(g) + FACING_FF * (1-p_back(q)) * (1-p_back(g)).
+# Also fills in missing class labels (UrbAM) from the file's predicted classes.
+_C.TEST.FACING_FILE = ""
+_C.TEST.FACING_BB = 0.0
+_C.TEST.FACING_FF = 0.0
+# 'before': add the penalty to the distances fed to re-ranking (changes the neighbour sets);
+# 'after': add it to the re-ranked distances; 'both'
+_C.TEST.FACING_STAGE = "before"
+# Gallery clustering: group gallery images of the same object (agglomerative clustering of gallery features
+# inside each class group), then pull every member's distance towards the cluster's best one:
+#   D'(q, g) = (1 - ALPHA) * D(q, g) + ALPHA * AGG_{g' in cluster(g)} D(q, g')
+# THRESH = linkage distance threshold in squared-L2 units of the L2-normalised features (2 - 2 cos). 0 = off.
+_C.TEST.GCLUSTER = CN()
+_C.TEST.GCLUSTER.THRESH = 0.0
+_C.TEST.GCLUSTER.ALPHA = 0.5
+_C.TEST.GCLUSTER.AGG = "min"            # 'min' | 'mean'
+_C.TEST.GCLUSTER.LINKAGE = "average"    # scipy linkage: 'average' | 'complete' | 'single'
 # Number of gallery indices written per query
 _C.TEST.TOPK = 100
 

@@ -34,7 +34,7 @@ if __name__ == "__main__":
     from data import build_dataset
     from model import make_model
     from processor.dinov3_processor import extract_features
-    from utils.postprocess import compute_distance
+    from utils.postprocess import compute_distance, facing_inputs
     from utils.submission import track_prefix, write_submission
 
     output_dir = os.path.join(cfg.LOG_ROOT, cfg.LOG_NAME)
@@ -64,7 +64,9 @@ if __name__ == "__main__":
     g_cams = np.asarray([it[2] for it in dataset.gallery])
     q_cls = [it[3].get("cls") for it in dataset.query]
     g_cls = [it[3].get("cls") for it in dataset.gallery]
-    dist = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, logger=logger)
+    q_pb, g_pb, q_cls, g_cls = facing_inputs(cfg, cfg.DATASETS.TEST[0], [it[0] for it in dataset.query],
+                                             [it[0] for it in dataset.gallery], q_cls, g_cls, logger)
+    dist = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, logger=logger, q_pback=q_pb, g_pback=g_pb)
 
     query_names = [os.path.basename(it[0]) for it in dataset.query]
     csv_path = write_submission(dist, query_names, args.track, topk=cfg.TEST.TOPK)

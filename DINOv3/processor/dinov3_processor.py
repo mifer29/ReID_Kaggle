@@ -13,7 +13,7 @@ from data import build_test_loader
 from utils.logger import LOGGER_NAME
 from utils.meter import AverageMeter
 from utils.metrics import eval_func
-from utils.postprocess import compute_distance
+from utils.postprocess import compute_distance, facing_inputs
 
 RESUME_FILE = "checkpoint_last.pth"
 
@@ -126,8 +126,12 @@ def evaluate(cfg, model, val_set, full_pipeline=False, logger=None):
     gf = extract_features(cfg, model, val_set.gallery, scales, flip_images=False, flip_tta=flip_tta)
     q_pids, q_cams, q_cls = _meta(val_set.query)
     g_pids, g_cams, g_cls = _meta(val_set.gallery)
+    q_pb = g_pb = None
+    if full_pipeline:
+        q_pb, g_pb, q_cls, g_cls = facing_inputs(cfg, val_set.name, [it[0] for it in val_set.query],
+                                                 [it[0] for it in val_set.gallery], q_cls, g_cls, logger)
     dist = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, rerank=rerank, hub_weight=hub,
-                            logger=logger, verbose=full_pipeline)
+                            logger=logger, verbose=full_pipeline, q_pback=q_pb, g_pback=g_pb)
     # map identities to integers for the metric
     lut = {p: i for i, p in enumerate(sorted(set(q_pids) | set(g_pids), key=str))}
     cmc, mAP = eval_func(dist, np.asarray([lut[p] for p in q_pids]), np.asarray([lut[p] for p in g_pids]),
