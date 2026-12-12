@@ -40,7 +40,10 @@ class CommDataset(Dataset):
         if self.force_flip != bool(info.get("flip", False)):
             img = ImageOps.mirror(img)
         if self.transform is not None:
-            img = self.transform(img)
+            tf = self.transform
+            if hasattr(tf, "for_class"):  # per-class input shape (INPUT.CLASS_SIZES)
+                tf = tf.for_class(info.get("size_cls", info.get("cls")))
+            img = tf(img)
         target = self.pid_dict[pid] if self.relabel else -1
         return {"images": img, "targets": torch.tensor(target, dtype=torch.long),
                 "camid": int(camid), "index": index}

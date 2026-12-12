@@ -10,9 +10,10 @@ import torch
 import torch.nn.functional as F
 
 from data import build_test_loader
+from data.class_sizes import group_by_size
 from utils.logger import LOGGER_NAME
 from utils.meter import AverageMeter
-from utils.metrics import eval_func
+from utils.metrics import eval_func, format_per_class, per_class_map
 from utils.postprocess import compute_distance, facing_inputs
 
 RESUME_FILE = "checkpoint_last.pth"
@@ -91,16 +92,22 @@ def extract_features(cfg, model, items, scales=None, flip_images=False, flip_tta
     total = None
     for s in scales:
         size = [int(s), int(s)] if isinstance(s, (int, float)) else [int(v) for v in s]
-        loader = build_test_loader(cfg, items, size=size, flip=flip_images)
-        chunks = []
-        for batch in loader:
-            img = batch["images"].to(device, non_blocking=True)
-            with autocast_ctx(cfg):
-                f = F.normalize(model(img).float(), dim=1)
-                if flip_tta:
-                    f = f + F.normalize(model(torch.flip(img, dims=[3])).float(), dim=1)
-            chunks.append(F.normalize(f, dim=1).cpu())
-        feats = torch.cat(chunks, 0)
+        feats = None
+        # one input shape per class (INPUT.CLASS_SIZES); a single group when it is empty
+        for g_size, idx in group_by_size(cfg, items, size):
+            loader = build_test_loader(cfg, [items[i] for i in idx], size=g_size, flip=flip_images)
+            chunks = []
+            for batch in loader:
+                img = batch["images"].to(device, non_blocking=True)
+                with autocast_ctx(cfg):
+                    f = F.normalize(model(img).float(), dim=1)
+                    if flip_tta:
+                        f = f + F.normalize(model(torch.flip(img, dims=[3])).float(), dim=1)
+                chunks.append(F.normalize(f, dim=1).cpu())
+            part = torch.cat(chunks, 0)
+            if feats is None:
+                feats = torch.zeros(len(items), part.shape[1])
+            feats[torch.as_tensor(idx)] = part
         total = feats if total is None else total + feats
     return F.normalize(total, dim=1).numpy().astype(np.float32)
 
@@ -134,10 +141,12 @@ def evaluate(cfg, model, val_set, full_pipeline=False, logger=None):
                             logger=logger, verbose=full_pipeline, q_pback=q_pb, g_pback=g_pb)
     # map identities to integers for the metric
     lut = {p: i for i, p in enumerate(sorted(set(q_pids) | set(g_pids), key=str))}
-    cmc, mAP = eval_func(dist, np.asarray([lut[p] for p in q_pids]), np.asarray([lut[p] for p in g_pids]),
-                         q_cams, g_cams)
+    q_ids, g_ids = np.asarray([lut[p] for p in q_pids]), np.asarray([lut[p] for p in g_pids])
+    cmc, mAP = eval_func(dist, q_ids, g_ids, q_cams, g_cams)
     logger.info("Validation on {}: mAP {:.1%} | R1 {:.1%} | R5 {:.1%} | R10 {:.1%} ({:.0f}s)".format(
         val_set.name, mAP, cmc[0], cmc[min(4, len(cmc) - 1)], cmc[min(9, len(cmc) - 1)], time.time() - t0))
+    if None not in q_cls:
+        logger.info("  per class: " + format_per_class(per_class_map(dist, q_ids, g_ids, q_cams, g_cams, q_cls)))
     return cmc, mAP
 
 
@@ -177,7 +186,7 @@ def do_train(cfg, model, train_loader, val_sets, optimizer, scheduler, loss_fn, 
             optimizer.zero_grad(set_to_none=True)
             with autocast_ctx(cfg):
                 score, feat = model(img)
-            loss, id_loss, tri_loss = loss_fn(score.float(), feat.float(), target)
+            loss, id_loss, tri_loss = loss_fn(score.float(), feat.float(), target, batch["camid"])
 
             if not torch.isfinite(loss):
                 bad_steps += 1

@@ -7,8 +7,9 @@ from torch.utils.data import DataLoader
 from utils.logger import LOGGER_NAME
 from .common import CommDataset
 from .datasets import DATASET_REGISTRY
-from .samplers import RandomIdentitySampler
-from .transforms import build_transforms
+from .class_sizes import parse_class_sizes, pid_classes, size_for
+from .samplers import ClassBatchSampler, CrossDirectionSampler, RandomIdentitySampler
+from .transforms import ClassTransforms, build_transforms
 
 
 def _num_workers(cfg):
@@ -66,10 +67,42 @@ def build_reid_train_loader(cfg):
         items = items + flipped
         logger.info("FLIP_AS_NEW_ID: added {} h-flipped images as new identities".format(len(flipped)))
 
-    train_set = CommDataset(items, build_transforms(cfg, is_train=True), relabel=True)
+    class_sizes = parse_class_sizes(cfg.INPUT.CLASS_SIZES)
+    if class_sizes and not cfg.DATALOADER.CLASS_BATCHES:
+        raise ValueError("INPUT.CLASS_SIZES needs DATALOADER.CLASS_BATCHES True (one input shape per batch)")
+    if class_sizes:
+        # shape follows the IDENTITY's class (= the batch's class), not each image's own label: some ids mix
+        # Container / RubbishBins images, and a batch must have one shape
+        pc = pid_classes(items)
+        items = [(p, pid, cam, dict(info, size_cls=pc[pid])) for (p, pid, cam, info) in items]
+    transform = ClassTransforms(cfg) if class_sizes else build_transforms(cfg, is_train=True)
+    train_set = CommDataset(items, transform, relabel=True)
     logger.info("Training set: {} images, {} identities".format(len(train_set), train_set.num_classes))
 
-    sampler = RandomIdentitySampler(items, cfg.SOLVER.IMS_PER_BATCH, cfg.DATALOADER.NUM_INSTANCE)
+    if cfg.DATALOADER.CROSS_DIR_SAMPLER:
+        sampler = CrossDirectionSampler(items, cfg.SOLVER.IMS_PER_BATCH, cfg.DATALOADER.NUM_INSTANCE,
+                                        cross_cam=cfg.DATALOADER.CROSS_DIR_CAM, repeat=cfg.DATALOADER.CROSS_DIR_REPEAT)
+        n_cross_img = sum(len(sampler.by_dir[p][0]) + len(sampler.by_dir[p][1]) for p in sampler.cross_pids)
+        logger.info("Cross-direction sampler: {} of {} identities have images from both directions (camera {} vs "
+                    "the rest; {} images): {} + {} images per slot, slots x{}; ~{} images per epoch".format(
+                        len(sampler.cross_pids), len(sampler.pids), cfg.DATALOADER.CROSS_DIR_CAM, n_cross_img,
+                        sampler.half, sampler.half, cfg.DATALOADER.CROSS_DIR_REPEAT, len(sampler)))
+        if not sampler.cross_pids:
+            logger.warning("No identity has images from both directions -> the cross-direction sampler and "
+                           "triplet have nothing to work with")
+    else:
+        sampler = RandomIdentitySampler(items, cfg.SOLVER.IMS_PER_BATCH, cfg.DATALOADER.NUM_INSTANCE)
+    if cfg.DATALOADER.CLASS_BATCHES:
+        sampler = ClassBatchSampler(sampler, pid_classes(items), cfg.SOLVER.IMS_PER_BATCH)
+        counts = sampler.class_counts()
+        logger.info("Single-class batches: identities per class {}".format(counts))
+        small = [c for c, n in counts.items() if n < sampler.P]
+        if small:
+            logger.warning("Classes with fewer than P = {} identities are never used for training: {}".format(
+                sampler.P, small))
+        if class_sizes:
+            shapes = {c: "{}x{}".format(*size_for(cfg, c, cfg.INPUT.SIZE_TRAIN)) for c in counts}
+            logger.info("Input shape per class (H x W): {}".format(shapes))
     batch_sampler = torch.utils.data.sampler.BatchSampler(sampler, cfg.SOLVER.IMS_PER_BATCH, drop_last=True)
     num_workers = _num_workers(cfg)
     loader = DataLoader(train_set, batch_sampler=batch_sampler, num_workers=num_workers,
@@ -78,7 +111,8 @@ def build_reid_train_loader(cfg):
 
 
 def build_test_loader(cfg, items, size=None, flip=False):
-    """Sequential loader over (img_path, pid, camid, info) items for feature extraction."""
+    """Sequential loader over (img_path, pid, camid, info) items for feature extraction.
+    size: one [H, W] for all items (extract_features groups items by class shape first)."""
     test_set = CommDataset(items, build_transforms(cfg, is_train=False, size=size),
                            relabel=False, force_flip=flip)
     return DataLoader(test_set, batch_size=cfg.TEST.IMS_PER_BATCH, shuffle=False,

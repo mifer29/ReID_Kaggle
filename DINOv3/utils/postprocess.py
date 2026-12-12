@@ -21,6 +21,16 @@ def pairwise_sqdist(a, b):
     return np.clip(2.0 - 2.0 * (a @ b.T), 0.0, None).astype(np.float32)
 
 
+def cache_tag(cfg):
+    """Suffix for feature-cache files when the features depend on non-default test settings."""
+    tag = ""
+    if cfg.TEST.NECK_FEAT != "after":
+        tag += "_neck" + cfg.TEST.NECK_FEAT
+    if cfg.INPUT.CLASS_SIZES:
+        tag += "_cs" + "-".join(str(s).replace(":", "").lower() for s in cfg.INPUT.CLASS_SIZES)
+    return tag
+
+
 def _clean_class(c):
     if c is None:
         return None

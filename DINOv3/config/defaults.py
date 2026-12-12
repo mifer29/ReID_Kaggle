@@ -51,6 +51,9 @@ _C.MODEL.ID_LOSS_WEIGHT = 2.0
 _C.MODEL.TRIPLET_LOSS_WEIGHT = 1.0
 # True -> soft-margin triplet. False -> hard margin SOLVER.MARGIN
 _C.MODEL.NO_MARGIN = False
+# Cross-direction triplet: an anchor whose identity has an opposite-direction image in the batch takes its
+# hardest positive among those images only (direction = camera DATALOADER.CROSS_DIR_CAM vs any other camera)
+_C.MODEL.CROSS_DIR_TRIPLET = False
 
 # -----------------------------------------------------------------------------
 # INPUT
@@ -59,6 +62,11 @@ _C.INPUT = CN()
 _C.INPUT.SIZE_TRAIN = [256, 256]
 # Used for validation during training (update.py/test.py use TEST.SCALES when set)
 _C.INPUT.SIZE_TEST = [256, 256]
+# Per-class input shape "class:HxW", e.g. ("crosswalk:128x512", "rubbishbins:320x192"). Sizes are at the scale of
+# SIZE_TRAIN (test scales multiply them by scale / SIZE_TRAIN) and are rounded to multiples of 16. Classes not
+# listed (and images without a class) use the normal square size. Needs DATALOADER.CLASS_BATCHES for training.
+# Class names are case-insensitive; UrbAM 'trafficsign' = Kaggle 'trafficsignal'.
+_C.INPUT.CLASS_SIZES = ()
 # DINOv3 was trained with ImageNet statistics
 _C.INPUT.PIXEL_MEAN = [0.485, 0.456, 0.406]
 _C.INPUT.PIXEL_STD = [0.229, 0.224, 0.225]
@@ -113,6 +121,15 @@ _C.DATALOADER = CN()
 _C.DATALOADER.NUM_WORKERS = 8
 # PK sampler: SOLVER.IMS_PER_BATCH / NUM_INSTANCE identities x NUM_INSTANCE images
 _C.DATALOADER.NUM_INSTANCE = 4
+# Camera id of the opposite driving direction (c004: the Kaggle and UrbAM query camera)
+_C.DATALOADER.CROSS_DIR_CAM = 4
+# Cross-direction sampler: identities with images from both directions get NUM_INSTANCE/2 images from each
+# direction in every batch slot, and CROSS_DIR_REPEAT times as many slots per epoch (upsampling)
+_C.DATALOADER.CROSS_DIR_SAMPLER = False
+_C.DATALOADER.CROSS_DIR_REPEAT = 3
+# Single-class batches: every PK batch holds identities of one object class only (all triplet negatives are
+# same-class lookalikes). Required by INPUT.CLASS_SIZES (one input shape per batch). Works with both samplers.
+_C.DATALOADER.CLASS_BATCHES = False
 
 # -----------------------------------------------------------------------------
 # SOLVER

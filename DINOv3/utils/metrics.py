@@ -39,3 +39,23 @@ def eval_func(distmat, q_pids, g_pids, q_camids, g_camids, max_rank=50):
         raise RuntimeError("No query has a valid match in the gallery (are the labels available?)")
     all_cmc = np.asarray(all_cmc, dtype=np.float32).sum(0) / len(all_cmc)
     return all_cmc, float(np.mean(all_AP))
+
+
+def per_class_map(distmat, q_pids, g_pids, q_camids, g_camids, q_classes):
+    """{class: (n_queries, mAP, R1)} over the queries of each class (canonical names). Classes whose queries
+    have no match get NaN."""
+    from data.class_sizes import canonical_class
+    q_classes = np.asarray([str(canonical_class(c)) for c in q_classes])
+    out = {}
+    for c in sorted(set(q_classes)):
+        m = q_classes == c
+        try:
+            cmc, mAP = eval_func(distmat[m], q_pids[m], g_pids, q_camids[m], g_camids)
+            out[c] = (int(m.sum()), mAP, cmc[0])
+        except RuntimeError:
+            out[c] = (int(m.sum()), float("nan"), float("nan"))
+    return out
+
+
+def format_per_class(res):
+    return " | ".join("{} ({}) {:.1%}".format(c, n, m) for c, (n, m, _) in res.items())

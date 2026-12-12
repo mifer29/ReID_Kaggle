@@ -43,15 +43,15 @@ if __name__ == "__main__":
     os.environ["CUDA_VISIBLE_DEVICES"] = str(cfg.MODEL.DEVICE_ID)
 
     from data import build_dataset
-    from utils.metrics import eval_func
-    from utils.postprocess import compute_distance, facing_inputs
+    from utils.metrics import eval_func, format_per_class, per_class_map
+    from utils.postprocess import cache_tag, compute_distance, facing_inputs
 
     logger = setup_logger(LOGGER_NAME, os.path.join(cfg.LOG_ROOT, cfg.LOG_NAME), if_train=False)
     ds = build_dataset(cfg, args.dataset)
     if any(it[1] == -1 for it in ds.query):
         raise SystemExit("{} has no identity labels".format(args.dataset))
 
-    cache = args.cache or os.path.splitext(cfg.TEST.WEIGHT)[0] + "_{}_feats.npz".format(args.dataset)
+    cache = args.cache or os.path.splitext(cfg.TEST.WEIGHT)[0] + "_{}{}_feats.npz".format(args.dataset, cache_tag(cfg))
     if os.path.isfile(cache):
         z = np.load(cache)
         qf, gf = z["qf"], z["gf"]
@@ -92,7 +92,7 @@ if __name__ == "__main__":
             r1_sig = cmc_s[0]
         except RuntimeError:  # no signal query has a match
             m_sig = r1_sig = float("nan")
-        results.append((m_all, cmc[0], m_sig, r1_sig, bb, ff, st))
+        results.append((m_all, cmc[0], m_sig, r1_sig, bb, ff, st, per_class_map(dist, q_ids, g_ids, q_cams, g_cams, q_cls)))
         print("  {:3d}/{}  bb {:<5} ff {:<5} {:6s}  mAP {:.2%}  signals {:.2%}".format(
             i + 1, len(settings), bb, ff, st, m_all, m_sig), flush=True)
 
@@ -101,6 +101,10 @@ if __name__ == "__main__":
           .format(len(q_ids), int(sig.sum()), base[0], base[1], base[2], base[3]))
     print("{:>6} {:>6} {:>7} | {:>7} {:>7} {:>8} | {:>7} {:>7}".format(
         "bb", "ff", "stage", "mAP", "R1", "d mAP", "sig mAP", "sig R1"))
-    for m, r1, ms, r1s, bb, ff, st in sorted(results, key=lambda r: -r[0])[:15]:
+    ranked = sorted(results, key=lambda r: -r[0])
+    for m, r1, ms, r1s, bb, ff, st, _ in ranked[:15]:
         print("{:>6} {:>6} {:>7} | {:7.2%} {:7.2%} {:+8.2%} | {:7.2%} {:7.2%}".format(
             bb, ff, st, m, r1, m - base[0], ms, r1s))
+    print("\nper-class mAP, baseline: " + format_per_class(base[7]))
+    print("per-class mAP, best ({} / {} / {}): {}".format(ranked[0][4], ranked[0][5], ranked[0][6],
+                                                           format_per_class(ranked[0][7])))

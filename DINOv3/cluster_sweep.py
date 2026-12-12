@@ -46,6 +46,9 @@ if __name__ == "__main__":
     ap.add_argument("--agg", default="min,mean")
     ap.add_argument("--linkage", default="average")
     ap.add_argument("--cache", default="", help="npz with query/gallery features (default: next to the weight)")
+    ap.add_argument("--save_dist", default="",
+                    help="save the final distance of the best setting (+ ids, cameras, classes) to this .npz, "
+                         "input of ensemble_sweep.py. Give single --thresh/--alpha/--agg values to fix the setting")
     ap.add_argument("opts", nargs=argparse.REMAINDER, help="config overrides KEY VALUE ...")
     args = ap.parse_args()
 
@@ -57,15 +60,15 @@ if __name__ == "__main__":
         raise SystemExit("Leave TEST.GCLUSTER.THRESH at 0 here: the sweep applies the clustering itself")
 
     from data import build_dataset
-    from utils.metrics import eval_func
-    from utils.postprocess import cluster_smooth, compute_distance, facing_inputs, gallery_clusters
+    from utils.metrics import eval_func, format_per_class, per_class_map
+    from utils.postprocess import cache_tag, cluster_smooth, compute_distance, facing_inputs, gallery_clusters
 
     logger = setup_logger(LOGGER_NAME, os.path.join(cfg.LOG_ROOT, cfg.LOG_NAME), if_train=False)
     ds = build_dataset(cfg, args.dataset)
     if any(it[1] == -1 for it in ds.query):
         raise SystemExit("{} has no identity labels".format(args.dataset))
 
-    cache = args.cache or os.path.splitext(cfg.TEST.WEIGHT)[0] + "_{}_feats.npz".format(args.dataset)
+    cache = args.cache or os.path.splitext(cfg.TEST.WEIGHT)[0] + "_{}{}_feats.npz".format(args.dataset, cache_tag(cfg))
     if os.path.isfile(cache):
         z = np.load(cache)
         qf, gf = z["qf"], z["gf"]
@@ -114,5 +117,21 @@ if __name__ == "__main__":
 
     print("\nbaseline (no clustering): mAP {:.2%}  R1 {:.2%}".format(m0, cmc[0]))
     print("{:>6} {:>5} {:>5} | {:>7} {:>7} {:>8}".format("thresh", "alpha", "agg", "mAP", "R1", "d mAP"))
-    for m, r1, t, a, agg in sorted(results, key=lambda r: -r[0])[:15]:
+    ranked = sorted(results, key=lambda r: -r[0])
+    for m, r1, t, a, agg in ranked[:15]:
         print("{:>6} {:>5} {:>5} | {:7.2%} {:7.2%} {:+8.2%}".format(t, a, agg, m, r1, m - m0))
+    print("\nper-class mAP, baseline: " + format_per_class(per_class_map(base, q_ids, g_ids, q_cams, g_cams, q_cls)))
+    _, _, t, a, agg = ranked[0]
+    best = base
+    if t:
+        best = cluster_smooth(base, labels[t], a, agg)
+        print("per-class mAP, best ({} / {} / {}): {}".format(t, a, agg, format_per_class(
+            per_class_map(best, q_ids, g_ids, q_cams, g_cams, q_cls))))
+    if args.save_dist:
+        setting = "weight {} | facing {} / {} / {} | clusters {} / {} / {}".format(
+            cfg.TEST.WEIGHT, cfg.TEST.FACING_BB, cfg.TEST.FACING_FF, cfg.TEST.FACING_STAGE, t, a, agg)
+        np.savez(args.save_dist, dist=best.astype(np.float32), q_ids=q_ids, g_ids=g_ids, q_cams=q_cams,
+                 g_cams=g_cams, q_cls=np.asarray([str(c) for c in q_cls]),
+                 q_names=np.asarray([os.path.basename(it[0]) for it in ds.query]),
+                 g_names=np.asarray([os.path.basename(it[0]) for it in ds.gallery]), setting=setting)
+        print("saved the distance of the best setting ({}) to {}".format(setting, args.save_dist))

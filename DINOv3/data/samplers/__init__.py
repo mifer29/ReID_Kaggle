@@ -1,1 +1,1 @@
-from .triplet_sampler import RandomIdentitySampler
+from .triplet_sampler import ClassBatchSampler, CrossDirectionSampler, RandomIdentitySampler
