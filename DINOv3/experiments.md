@@ -112,5 +112,15 @@ queries, noisy; the 320x192 shape or the batches) -> -1.3 overall. NECK_FEAT bef
 The class-shape model wins crosswalks clearly (best combos give it most of the weight); elsewhere it hurts or adds
 nothing. Kaggle choice: crosswalk:1,1,2, default:1,1,0 (= the 0.13274 ensemble everywhere except crosswalks).
 
+### Signal shape penalty (shape_probe.py + shape_sweep.py, 2026-12-12)
+300 hand-labelled train signals (89 square, 64 circle, 53 rectangle, 25 multiple, 24 triangle, 11 inverted
+triangle, 34 unclear). Penalty w * (1 - P(same shape)) for signal pairs, on top of the xdir dev e75 full stack.
+
+- Diagnostic: true query-gallery signal pairs get the same predicted shape in only 72.0% (mean P(same) 0.28);
+  the baseline's WRONG rank-1 answers have the same shape in 79.9% -> the model's mistakes are already same-shape
+  lookalikes, and the probe is not consistent across driving directions.
+- Every weight hurts: w 0.05 -0.47, 0.1 -0.37, 0.2 -1.13, 1.6 -7.87. -> Dropped: the ReID features already
+  encode the outline; shape carries no extra information.
+
 Epoch 75 vs epoch 40 (same full pipeline, no penalty): 32.27% vs 31.95% -> 35 more epochs bought only +0.3 on
 cross-direction validation: the model, not the schedule, is the limit.

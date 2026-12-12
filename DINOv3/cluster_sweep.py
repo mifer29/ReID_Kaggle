@@ -61,7 +61,8 @@ if __name__ == "__main__":
 
     from data import build_dataset
     from utils.metrics import eval_func, format_per_class, per_class_map
-    from utils.postprocess import cache_tag, cluster_smooth, compute_distance, facing_inputs, gallery_clusters
+    from utils.postprocess import (cache_tag, cluster_smooth, compute_distance, facing_inputs, gallery_clusters,
+                                   shape_inputs)
 
     logger = setup_logger(LOGGER_NAME, os.path.join(cfg.LOG_ROOT, cfg.LOG_NAME), if_train=False)
     ds = build_dataset(cfg, args.dataset)
@@ -94,7 +95,9 @@ if __name__ == "__main__":
     q_ids = np.asarray([lut[it[1]] for it in ds.query])
     g_ids = np.asarray([lut[it[1]] for it in ds.gallery])
 
-    base = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, logger=logger, q_pback=q_pb, g_pback=g_pb)
+    q_sh, g_sh = shape_inputs(cfg, args.dataset, [it[0] for it in ds.query], [it[0] for it in ds.gallery], logger)
+    base = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, logger=logger, q_pback=q_pb, g_pback=g_pb,
+                            q_shape=q_sh, g_shape=g_sh)
     cmc, m0 = eval_func(base, q_ids, g_ids, q_cams, g_cams)
     use_filter = cfg.TEST.CLASS_FILTER and None not in q_cls and None not in g_cls
     cls_for_clusters = g_cls if use_filter else [None] * len(gf)
@@ -128,8 +131,9 @@ if __name__ == "__main__":
         print("per-class mAP, best ({} / {} / {}): {}".format(t, a, agg, format_per_class(
             per_class_map(best, q_ids, g_ids, q_cams, g_cams, q_cls))))
     if args.save_dist:
-        setting = "weight {} | facing {} / {} / {} | clusters {} / {} / {}".format(
-            cfg.TEST.WEIGHT, cfg.TEST.FACING_BB, cfg.TEST.FACING_FF, cfg.TEST.FACING_STAGE, t, a, agg)
+        setting = "weight {} | facing {} / {} / {} | shape {} | clusters {} / {} / {}".format(
+            cfg.TEST.WEIGHT, cfg.TEST.FACING_BB, cfg.TEST.FACING_FF, cfg.TEST.FACING_STAGE,
+            cfg.TEST.SHAPE_W if cfg.TEST.SHAPE_FILE else 0, t, a, agg)
         np.savez(args.save_dist, dist=best.astype(np.float32), q_ids=q_ids, g_ids=g_ids, q_cams=q_cams,
                  g_cams=g_cams, q_cls=np.asarray([str(c) for c in q_cls]),
                  q_names=np.asarray([os.path.basename(it[0]) for it in ds.query]),

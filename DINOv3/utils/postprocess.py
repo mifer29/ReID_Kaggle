@@ -135,6 +135,49 @@ def facing_inputs(cfg, dataset_name, q_paths, g_paths, q_cls, g_cls, logger=None
     return q_p, g_p, q_cls, g_cls
 
 
+def load_shape(path, dataset_key, q_names, g_names):
+    """shape_probe.py output for one query/gallery set -> (q_P, g_P, shape names); rows of NaN = no prediction."""
+    with open(path) as fh:
+        reader = csv.DictReader(fh)
+        cols = [c for c in reader.fieldnames if c.startswith("p_")]
+        rows = {(r["split"], r["imageName"]): r for r in reader if r["dataset"] == dataset_key}
+    if not rows:
+        raise RuntimeError("No '{}' rows in shape file {}".format(dataset_key, path))
+
+    def get(split, names):
+        out = np.full((len(names), len(cols)), np.nan, dtype=np.float32)
+        for i, n in enumerate(names):
+            r = rows.get((split, osp.basename(n)))
+            if r is not None:
+                out[i] = [float(r[c]) for c in cols]
+        return out
+
+    return get("query", q_names), get("test", g_names), [c[2:] for c in cols]
+
+
+def shape_inputs(cfg, dataset_name, q_paths, g_paths, logger=None):
+    """(q_P, g_P) for compute_distance, or (None, None) without TEST.SHAPE_FILE / for an uncovered dataset."""
+    if not cfg.TEST.SHAPE_FILE:
+        return None, None
+    logger = logger or logging.getLogger(LOGGER_NAME + ".test")
+    key = facing_dataset_key(dataset_name)
+    if key is None:
+        logger.warning("Shape file has no rows for '{}' -> shape penalty off".format(dataset_name))
+        return None, None
+    q_P, g_P, names = load_shape(cfg.TEST.SHAPE_FILE, key, q_paths, g_paths)
+    logger.info("Shape file {} ('{}' rows, shapes {}): {}/{} query and {}/{} gallery signals".format(
+        cfg.TEST.SHAPE_FILE, key, names, int((~np.isnan(q_P[:, 0])).sum()), len(q_P),
+        int((~np.isnan(g_P[:, 0])).sum()), len(g_P)))
+    return q_P, g_P
+
+
+def shape_penalty(q_P, g_P, w):
+    """w * (1 - P(same shape)); 0 unless both images have a shape prediction."""
+    q_ok, g_ok = ~np.isnan(q_P[:, 0]), ~np.isnan(g_P[:, 0])
+    same = np.nan_to_num(q_P) @ np.nan_to_num(g_P).T
+    return (w * (1.0 - same) * (q_ok[:, None] & g_ok[None, :])).astype(np.float32)
+
+
 def facing_penalty(q_pback, g_pback, bb, ff):
     """bb * p_back(q) p_back(g) + ff * (1-p_back(q)) (1-p_back(g)); 0 unless both are signals."""
     q = np.nan_to_num(q_pback, nan=0.0)[:, None]
@@ -206,12 +249,14 @@ def _rerank_block(cfg, method, qf, gf, q_cams, g_cams, pen_before=None):
 
 def compute_distance(cfg, qf, gf, q_classes, g_classes, q_cams, g_cams,
                      rerank=None, hub_weight=None, class_filter=None, logger=None, verbose=True,
-                     q_pback=None, g_pback=None, facing_bb=None, facing_ff=None, facing_stage=None):
+                     q_pback=None, g_pback=None, facing_bb=None, facing_ff=None, facing_stage=None,
+                     q_shape=None, g_shape=None, shape_w=None):
     """Final query-gallery distance matrix used for ranking.
 
     Re-ranking and hub suppression run independently inside every class group;
     cross-class pairs get CROSS_CLASS_PENALTY added to their plain distance.
-    q_pback / g_pback (from load_facing) enable the signal facing penalty (TEST.FACING_*).
+    q_pback / g_pback (from load_facing) enable the signal facing penalty (TEST.FACING_*);
+    q_shape / g_shape (from shape_inputs) the signal shape penalty (TEST.SHAPE_W), at the same stage.
     """
     logger = logger or logging.getLogger(LOGGER_NAME + ".test")
     method = str(cfg.TEST.RERANK if rerank is None else rerank).strip().lower()
@@ -245,6 +290,12 @@ def compute_distance(cfg, qf, gf, q_classes, g_classes, q_cams, g_cams,
         if verbose:
             logger.info("  facing penalty: bb {} ff {} ({}), {} signal queries x {} signal gallery".format(
                 bb, ff, stage, int((~np.isnan(q_pback)).sum()), int((~np.isnan(g_pback)).sum())))
+    sw = cfg.TEST.SHAPE_W if shape_w is None else shape_w
+    if q_shape is not None and g_shape is not None and sw:
+        sp = shape_penalty(q_shape, g_shape, sw)
+        pen = sp if pen is None else pen + sp
+        if verbose:
+            logger.info("  shape penalty: w {} ({})".format(sw, stage))
 
     final = pairwise_sqdist(qf, gf) + (CROSS_CLASS_PENALTY if use_filter else 0.0)
     if pen is not None:

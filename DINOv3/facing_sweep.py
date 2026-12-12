@@ -44,7 +44,7 @@ if __name__ == "__main__":
 
     from data import build_dataset
     from utils.metrics import eval_func, format_per_class, per_class_map
-    from utils.postprocess import cache_tag, compute_distance, facing_inputs
+    from utils.postprocess import cache_tag, compute_distance, facing_inputs, shape_inputs
 
     logger = setup_logger(LOGGER_NAME, os.path.join(cfg.LOG_ROOT, cfg.LOG_NAME), if_train=False)
     ds = build_dataset(cfg, args.dataset)
@@ -79,13 +79,15 @@ if __name__ == "__main__":
     q_ids = np.asarray([lut[it[1]] for it in ds.query])
     g_ids = np.asarray([lut[it[1]] for it in ds.gallery])
     sig = ~np.isnan(q_pb)
+    q_sh, g_sh = shape_inputs(cfg, args.dataset, [it[0] for it in ds.query], [it[0] for it in ds.gallery], logger)
 
     results = []
     settings = [(0.0, 0.0, "before")] + [(bb, ff, st) for st in args.stages.split(",")
                                         for bb, ff in itertools.product(args.bb, args.ff) if bb or ff]
     for i, (bb, ff, st) in enumerate(settings):
         dist = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, verbose=(i == 0), logger=logger,
-                                q_pback=q_pb, g_pback=g_pb, facing_bb=bb, facing_ff=ff, facing_stage=st)
+                                q_pback=q_pb, g_pback=g_pb, facing_bb=bb, facing_ff=ff, facing_stage=st,
+                                q_shape=q_sh, g_shape=g_sh)
         cmc, m_all = eval_func(dist, q_ids, g_ids, q_cams, g_cams)
         try:
             cmc_s, m_sig = eval_func(dist[sig], q_ids[sig], g_ids, q_cams[sig], g_cams)

@@ -216,6 +216,10 @@ _C.TEST.FACING_FF = 0.0
 # 'before': add the penalty to the distances fed to re-ranking (changes the neighbour sets);
 # 'after': add it to the re-ranked distances; 'both'
 _C.TEST.FACING_STAGE = "before"
+# Signal shape penalty (shape_probe.py output): for signal pairs, D += SHAPE_W * (1 - P(same shape)), with
+# P(same shape) = sum over shapes of p_q(shape) * p_g(shape). Applied at the same stage as the facing penalty.
+_C.TEST.SHAPE_FILE = ""
+_C.TEST.SHAPE_W = 0.0
 # Gallery clustering: group gallery images of the same object (agglomerative clustering of gallery features
 # inside each class group), then pull every member's distance towards the cluster's best one:
 #   D'(q, g) = (1 - ALPHA) * D(q, g) + ALPHA * AGG_{g' in cluster(g)} D(q, g')

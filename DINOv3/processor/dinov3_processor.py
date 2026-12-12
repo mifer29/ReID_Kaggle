@@ -14,7 +14,7 @@ from data.class_sizes import group_by_size
 from utils.logger import LOGGER_NAME
 from utils.meter import AverageMeter
 from utils.metrics import eval_func, format_per_class, per_class_map
-from utils.postprocess import compute_distance, facing_inputs
+from utils.postprocess import compute_distance, facing_inputs, shape_inputs
 
 RESUME_FILE = "checkpoint_last.pth"
 
@@ -133,12 +133,15 @@ def evaluate(cfg, model, val_set, full_pipeline=False, logger=None):
     gf = extract_features(cfg, model, val_set.gallery, scales, flip_images=False, flip_tta=flip_tta)
     q_pids, q_cams, q_cls = _meta(val_set.query)
     g_pids, g_cams, g_cls = _meta(val_set.gallery)
-    q_pb = g_pb = None
+    q_pb = g_pb = q_sh = g_sh = None
     if full_pipeline:
         q_pb, g_pb, q_cls, g_cls = facing_inputs(cfg, val_set.name, [it[0] for it in val_set.query],
                                                  [it[0] for it in val_set.gallery], q_cls, g_cls, logger)
+        q_sh, g_sh = shape_inputs(cfg, val_set.name, [it[0] for it in val_set.query],
+                                  [it[0] for it in val_set.gallery], logger)
     dist = compute_distance(cfg, qf, gf, q_cls, g_cls, q_cams, g_cams, rerank=rerank, hub_weight=hub,
-                            logger=logger, verbose=full_pipeline, q_pback=q_pb, g_pback=g_pb)
+                            logger=logger, verbose=full_pipeline, q_pback=q_pb, g_pback=g_pb,
+                            q_shape=q_sh, g_shape=g_sh)
     # map identities to integers for the metric
     lut = {p: i for i, p in enumerate(sorted(set(q_pids) | set(g_pids), key=str))}
     q_ids, g_ids = np.asarray([lut[p] for p in q_pids]), np.asarray([lut[p] for p in g_pids])
